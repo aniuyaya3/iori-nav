@@ -1,5 +1,6 @@
 import { DB_SCHEMA, SCHEMA_VERSION, PREVIOUS_SCHEMA_VERSION } from '../constants';
 
+const BASE_SCHEMA_STATEMENTS = DB_SCHEMA.split(';').map(sql => sql.trim()).filter(Boolean);
 let schemaReady = false;
 let schemaReadyPromise = null;
 
@@ -134,10 +135,9 @@ export const CATEGORY_CYCLE_GUARD_TRIGGER_STATEMENTS = [
 ];
 
 async function runBaseSchema(db) {
-  const statements = DB_SCHEMA.split(';')
-    .map(stmt => stmt.trim())
-    .filter(Boolean)
-    .map(stmt => db.prepare(stmt));
+  const statements = BASE_SCHEMA_STATEMENTS
+    .filter(sql => sql.startsWith('CREATE TABLE'))
+    .map(sql => db.prepare(sql));
 
   if (statements.length > 0) {
     await db.batch(statements);
@@ -145,14 +145,6 @@ async function runBaseSchema(db) {
 }
 
 async function runIncrementalMigrations(env) {
-  await env.NAV_DB.batch([
-    env.NAV_DB.prepare('CREATE INDEX IF NOT EXISTS idx_sites_catelog_id ON sites(catelog_id)'),
-    env.NAV_DB.prepare('CREATE INDEX IF NOT EXISTS idx_sites_sort_order ON sites(sort_order)'),
-    env.NAV_DB.prepare('CREATE INDEX IF NOT EXISTS idx_sites_private_sort ON sites(is_private, sort_order)'),
-    env.NAV_DB.prepare('CREATE INDEX IF NOT EXISTS idx_sites_catelog_name ON sites(catelog_name)'),
-    env.NAV_DB.prepare('CREATE INDEX IF NOT EXISTS idx_sites_url ON sites(url)')
-  ]);
-
   const [sitesColumns, categoryColumns, pendingColumns] = await Promise.all([
     env.NAV_DB.prepare('PRAGMA table_info(sites)').all(),
     env.NAV_DB.prepare('PRAGMA table_info(category)').all(),
@@ -181,6 +173,13 @@ async function runIncrementalMigrations(env) {
   if (!categoryCols.has('parent_id')) {
     alterStatements.push(env.NAV_DB.prepare('ALTER TABLE category ADD COLUMN parent_id INTEGER DEFAULT 0'));
   }
+  for (const [table, columns] of [['sites', sitesCols], ['category', categoryCols]]) {
+    for (const column of ['sync_key', 'sync_data']) {
+      if (!columns.has(column)) {
+        alterStatements.push(env.NAV_DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`));
+      }
+    }
+  }
 
   for (const statement of alterStatements) {
     try {
@@ -189,6 +188,18 @@ async function runIncrementalMigrations(env) {
       console.warn('Schema alter skipped:', error.message);
     }
   }
+
+  // 旧表补齐字段后才能创建依赖这些字段的索引。
+  await env.NAV_DB.batch([
+    ...BASE_SCHEMA_STATEMENTS.filter(sql => sql.startsWith('CREATE INDEX')).map(sql => env.NAV_DB.prepare(sql)),
+    env.NAV_DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_sites_sync_key ON sites(sync_key)'),
+    env.NAV_DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_category_sync_key ON category(sync_key)'),
+    env.NAV_DB.prepare(`INSERT OR IGNORE INTO bookmark_sync_folders (sync_key, category_id, sync_data)
+      SELECT sync_key, id, COALESCE(sync_data, '{}') FROM category WHERE sync_key IS NOT NULL AND sync_data IS NOT NULL`),
+    env.NAV_DB.prepare('UPDATE category SET sync_data = NULL WHERE sync_data IS NOT NULL'),
+    env.NAV_DB.prepare(`INSERT OR IGNORE INTO bookmark_sync_sites (sync_key, site_id, sync_data)
+      SELECT sync_key, id, sync_data FROM sites WHERE sync_key IS NOT NULL AND sync_data IS NOT NULL`),
+  ]);
 
   if (sitesMissingCatalogName) {
     await env.NAV_DB.prepare(`

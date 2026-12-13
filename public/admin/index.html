@@ -9,14 +9,14 @@
   <link rel="stylesheet" href="/css/admin-layout.css?v=42e6c65a" />
   <link rel="stylesheet" href="/css/admin-forms.css?v=8c2336a2" />
   <link rel="stylesheet" href="/css/admin-card-options.css?v=55b9995c" />
-  <link rel="stylesheet" href="/css/admin-preview-shell.css?v=82413550" />
+  <link rel="stylesheet" href="/css/admin-preview-shell.css?v=d888668e" />
   <link rel="stylesheet" href="/css/admin-preview-controls.css?v=7fa6812c" />
-  <link rel="stylesheet" href="/css/admin-preview-cards.css?v=d0d0a9b0" />
+  <link rel="stylesheet" href="/css/admin-preview-cards.css?v=08294b07" />
   <link rel="stylesheet" href="/css/admin-settings-modal.css?v=aa21a839" />
-  <link rel="stylesheet" href="/css/admin-card-preview.css?v=ebc1ba0a" />
+  <link rel="stylesheet" href="/css/admin-card-preview.css?v=68e78915" />
   <link rel="stylesheet" href="/css/admin-feedback.css?v=15b4dada" />
   <link rel="stylesheet" href="/css/admin-dropdown.css?v=9efddb85" />
-  <link rel="stylesheet" href="/css/tailwind.min.css?v=eb523845">
+  <link rel="stylesheet" href="/css/tailwind.min.css?v=5730ce2c">
   <link rel="stylesheet" href="/css/admin-graph.css?v=06182517" />
 </head>
 
@@ -527,8 +527,10 @@
           </div>
 
           <div id="homeLivePreview" class="home-live-preview" data-device="desktop">
-            <div class="home-live-preview-bg" data-preview-role="wallpaper"></div>
-            <div class="home-live-preview-vignette" data-preview-role="wallpaperOverlay"></div>
+            <div class="home-live-preview-wallpaper">
+              <div class="home-live-preview-bg" data-preview-role="wallpaper"></div>
+              <div class="home-live-preview-vignette" data-preview-role="wallpaperOverlay"></div>
+            </div>
             <div class="home-live-preview-frame">
               <button type="button" class="live-preview-menu-toggle" data-preview-role="mobileMenuToggle"
                 title="打开分类导航" aria-label="打开分类导航" aria-expanded="false">
@@ -627,6 +629,7 @@
             <button class="settings-tab-btn" data-tab="wallpaper-settings">壁纸</button>
             <button class="settings-tab-btn" data-tab="ai-settings">AI</button>
             <button class="settings-tab-btn" data-tab="backup-settings">备份</button>
+            <button class="settings-tab-btn" data-tab="sync-settings">同步</button>
           </div>
 
           <!-- 首页设置内容 -->
@@ -1027,8 +1030,20 @@
               </div>
             </div>
 
-            <p id="desktopStyle3FixedHideHint" class="text-xs text-gray-500 px-2 -mt-2 mb-3 hidden">风格三为紧凑导航块，固定隐藏分类、描述和链接行。</p>
+            <p id="desktopStyle3FixedHideHint" class="text-xs text-gray-500 px-2 -mt-2 mb-3 hidden">风格三为独立图标与下方标题，固定隐藏分类、描述和链接行。</p>
 
+            <div class="p-2 hover:bg-gray-50 rounded">
+              <label for="backgroundTransparency" class="block text-gray-700 font-medium mb-1">卡片透明度: <span id="backgroundTransparencyValue">0</span>%</label>
+              <input type="range" id="backgroundTransparency" min="0" max="100" step="1" value="0"
+                class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+              <p class="text-xs text-gray-500 mt-1">0% 实色 · 100% 无背景</p>
+            </div>
+            <div class="p-2 hover:bg-gray-50 rounded" id="cardRadiusContainer">
+              <label for="cardRadius" class="block text-gray-700 font-medium mb-1">卡片圆角: <span
+                  id="cardRadiusValue">12</span>px</label>
+              <input type="range" id="cardRadius" min="0" max="30" step="1"
+                class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+            </div>
             <div id="hideCategoryOption" class="flex items-center justify-between p-2 hover:bg-gray-50 rounded">
               <label for="hideCategorySwitch" class="cursor-pointer select-none text-gray-700 font-medium">隐藏分类</label>
               <label class="switch">
@@ -1053,21 +1068,6 @@
                 </label>
               </div>
 
-              <div class="flex items-center justify-between p-2 hover:bg-gray-50 rounded">
-                <label for="frostedGlassSwitch"
-                  class="cursor-pointer select-none text-gray-700 font-medium">卡片毛玻璃效果</label>
-                <label class="switch">
-                  <input type="checkbox" id="frostedGlassSwitch">
-                  <span class="slider round"></span>
-                </label>
-              </div>
-
-              <div class="p-2 hover:bg-gray-50 rounded" id="frostedGlassIntensityContainer">
-                <label for="frostedGlassIntensity" class="block text-gray-700 font-medium mb-1">毛玻璃模糊程度: <span
-                    id="frostedGlassIntensityValue">15</span>px</label>
-                <input type="range" id="frostedGlassIntensity" min="0" max="50" step="1"
-                  class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
-              </div>
             </div>
 
             <!-- 书签标题样式 -->
@@ -1081,7 +1081,7 @@
                 </div>
                 <div class="card-typography-size">
                   <label class="text-xs text-gray-500 block mb-1">大小 (px)</label>
-                  <input type="number" id="cardTitleSize" placeholder="16"
+                  <input type="number" id="cardTitleSize" placeholder="14"
                     class="w-full text-sm p-1 border rounded h-[34px]">
                 </div>
                 <div class="card-typography-color">
@@ -1121,12 +1121,6 @@
               </div>
             </div>
 
-            <div class="p-2 hover:bg-gray-50 rounded" id="cardRadiusContainer">
-              <label for="cardRadius" class="block text-gray-700 font-medium mb-1">卡片圆角: <span
-                  id="cardRadiusValue">12</span>px</label>
-              <input type="range" id="cardRadius" min="0" max="30" step="1"
-                class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
-            </div>
             </div>
 
             <div id="mobileCardSettingsPanel" data-card-device-panel="mobile" class="hidden">
@@ -1146,6 +1140,10 @@
                     <label class="card-layout-option">
                       <input type="radio" name="mobileGridCols" value="3" class="sr-only">
                       <span class="card-segment-option">3 列</span>
+                    </label>
+                    <label class="card-layout-option">
+                      <input type="radio" name="mobileGridCols" value="4" class="sr-only">
+                      <span class="card-segment-option">4 列</span>
                     </label>
                   </div>
                 </div>
@@ -1193,9 +1191,21 @@
               </div>
             </div>
 
-            <p id="mobileStyle3FixedHideHint" class="text-xs text-gray-500 px-2 -mt-2 mb-3 hidden">风格三为紧凑导航块，固定隐藏分类、描述和链接行。</p>
+            <p id="mobileStyle3FixedHideHint" class="text-xs text-gray-500 px-2 -mt-2 mb-3 hidden">风格三为独立图标与下方标题，固定隐藏分类、描述和链接行。</p>
 
             <div class="form-group-stack" style="margin-top: 1rem;">
+              <div class="p-2 hover:bg-gray-50 rounded">
+                <label for="mobileBackgroundTransparency" class="block text-gray-700 font-medium mb-1">卡片透明度: <span id="mobileBackgroundTransparencyValue">0</span>%</label>
+                <input type="range" id="mobileBackgroundTransparency" min="0" max="100" step="1" value="0"
+                  class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                <p class="text-xs text-gray-500 mt-1">0% 实色 · 100% 无背景</p>
+              </div>
+              <div class="p-2 hover:bg-gray-50 rounded" id="mobileCardRadiusContainer">
+                <label for="mobileCardRadius" class="block text-gray-700 font-medium mb-1">手机卡片圆角: <span
+                    id="mobileCardRadiusValue">12</span>px</label>
+                <input type="range" id="mobileCardRadius" min="0" max="30" step="1"
+                  class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+              </div>
               <div id="mobileHideCategoryOption" class="flex items-center justify-between p-2 hover:bg-gray-50 rounded">
                 <label for="mobileHideCategorySwitch" class="cursor-pointer select-none text-gray-700 font-medium">隐藏分类</label>
                 <label class="switch">
@@ -1216,20 +1226,6 @@
                   <input type="checkbox" id="mobileHideLinksSwitch">
                   <span class="slider round"></span>
                 </label>
-              </div>
-              <div class="flex items-center justify-between p-2 hover:bg-gray-50 rounded">
-                <label for="mobileFrostedGlassSwitch"
-                  class="cursor-pointer select-none text-gray-700 font-medium">卡片毛玻璃效果</label>
-                <label class="switch">
-                  <input type="checkbox" id="mobileFrostedGlassSwitch">
-                  <span class="slider round"></span>
-                </label>
-              </div>
-              <div class="p-2 hover:bg-gray-50 rounded" id="mobileFrostedGlassIntensityContainer">
-                <label for="mobileFrostedGlassIntensity" class="block text-gray-700 font-medium mb-1">毛玻璃模糊程度: <span
-                    id="mobileFrostedGlassIntensityValue">15</span>px</label>
-                <input type="range" id="mobileFrostedGlassIntensity" min="0" max="50" step="1"
-                  class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
               </div>
             </div>
 
@@ -1282,12 +1278,6 @@
               </div>
             </div>
 
-            <div class="p-2 hover:bg-gray-50 rounded" id="mobileCardRadiusContainer">
-              <label for="mobileCardRadius" class="block text-gray-700 font-medium mb-1">手机卡片圆角: <span
-                  id="mobileCardRadiusValue">12</span>px</label>
-              <input type="range" id="mobileCardRadius" min="0" max="30" step="1"
-                class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
-            </div>
             </div>
           </div>
 
@@ -1345,19 +1335,12 @@
                   <div class="col-span-full text-center text-gray-400 py-10 text-sm">加载中...</div>
                 </div>
               </div>
-              <div class="flex items-center justify-between p-2 hover:bg-gray-50 rounded">
-                <label for="bgBlurSwitch" class="cursor-pointer select-none text-gray-700 font-medium">背景虚化</label>
-                <label class="switch">
-                  <input type="checkbox" id="bgBlurSwitch">
-                  <span class="slider round"></span>
-                </label>
-              </div>
-
-              <div class="p-2 hover:bg-gray-50 rounded" id="bgBlurIntensityContainer">
+              <div class="p-2 hover:bg-gray-50 rounded">
                 <label for="bgBlurIntensity" class="block text-gray-700 font-medium mb-1">背景虚化程度: <span
                     id="bgBlurIntensityValue">0</span>px</label>
-                <input type="range" id="bgBlurIntensity" min="0" max="50" step="1"
+                <input type="range" id="bgBlurIntensity" min="0" max="50" step="1" value="0" aria-describedby="bgBlurIntensityHint"
                   class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                <p id="bgBlurIntensityHint" class="text-xs text-gray-500 mt-1">0 表示关闭虚化</p>
               </div>
 
 
@@ -1417,6 +1400,37 @@
                 </button>
               </div>
             </div>
+          </div>
+
+          <div id="sync-settings" class="settings-tab-content">
+            <div class="form-group-stack">
+              <label for="syncConnectionName" class="form-label-icon">连接名称</label>
+              <input id="syncConnectionName" class="form-input" maxlength="80" placeholder="例如：家里的 Edge" autocomplete="off">
+              <button id="syncCreateBtn" type="button" class="button-secondary">生成授权码</button>
+              <div id="syncPairing" hidden>
+                <label for="syncSiteUrl" class="form-label-icon">本站地址</label>
+                <input id="syncSiteUrl" class="form-input" readonly>
+                <label for="syncToken" class="form-label-icon">授权码（仅显示这一次）</label>
+                <input id="syncToken" type="password" class="form-input" readonly autocomplete="off">
+                <button id="syncCopyBtn" type="button" class="button-secondary">复制授权码</button>
+                <p class="form-hint">每个浏览器安装和所选文件夹组使用独立连接。更换文件夹请生成新的授权码。</p>
+              </div>
+            </div>
+            <p id="syncStatus" class="form-hint" role="status" aria-live="polite"></p>
+            <div class="batch-actions-section" style="margin-top: 1rem;">
+              <button id="syncRefreshBtn" type="button" class="button-secondary">刷新连接列表</button>
+              <div id="syncConnections"></div>
+            </div>
+            <section class="batch-actions-section pt-3">
+              <h4 class="text-sm font-bold text-gray-700">同步说明</h4>
+              <ol class="form-hint" style="list-style: decimal; padding-inline-start: 1.25rem;">
+                <li>下载扩展：<a id="syncExtensionDownload" href="https://github.com/jy02739244/iori-nav/releases" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">GitHub 下载</a><span id="syncExtensionVersion"></span> / <a href="/downloads/iori-nav-chrome.zip" download style="text-decoration: underline;">本站打包版</a>。解压后，在 Chrome / Edge 的扩展管理页开启「开发者模式」，点「加载已解压的扩展程序」。</li>
+                <li>在上方生成授权码，在扩展中填写本站地址和授权码，选择同步文件夹（含子文件夹）。新浏览器也可点「从站点选择分类」创建文件夹。</li>
+                <li>保存连接，点「预览合并」并确认，开启双向同步。第一版升级后也需重新确认。</li>
+              </ol>
+              <p class="form-hint">浏览器书签改动会自动同步；扩展默认每 5 分钟检查站点变更，也可在扩展设置中改为 10、30 或 60 分钟。</p>
+              <p class="form-hint">更新扩展：等同步结束后暂时停用扩展，用新版覆盖原目录，再启用并重新加载；不要卸载重装。</p>
+            </section>
           </div>
 
           <!-- 备份设置内容 -->
@@ -1781,21 +1795,22 @@
   <script src="/js/admin-bookmarks.js?v=050f96b1"></script>
   <script src="/js/admin-batch.js?v=db576dfe"></script>
   <script src="/js/wallpaper-defaults.js?v=b65f42d1"></script>
-  <script src="/js/admin-settings-defaults.js?v=703e8e12"></script>
-  <script src="/js/admin-settings-form.js?v=d07ce7ef"></script>
-  <script src="/js/admin-settings-core.js?v=db242f68"></script>
+  <script src="/js/admin-settings-defaults.js?v=224bf32b"></script>
+  <script src="/js/admin-settings-form.js?v=2ed1a7c6"></script>
+  <script src="/js/admin-settings-core.js?v=789e4cff"></script>
   <script src="/js/admin-settings-preview-shared.js?v=3d0c2bf4"></script>
   <script src="/js/admin-settings-preview-data.js?v=3eddb596"></script>
   <script src="/js/admin-settings-preview-nav.js?v=bb83f239"></script>
   <script src="/js/admin-settings-preview-animation.js?v=caa22fec"></script>
-  <script src="/js/admin-settings-preview-render.js?v=cd40b868"></script>
-  <script src="/js/admin-settings-preview-controls.js?v=86502359"></script>
+  <script src="/js/admin-settings-preview-render.js?v=8b569df6"></script>
+  <script src="/js/admin-settings-preview-controls.js?v=233833aa"></script>
   <script src="/js/admin-settings-preview.js?v=909bf2a1"></script>
   <script src="/js/admin-settings-wallpaper.js?v=948f7d65"></script>
   <script src="/js/admin-settings-ai.js?v=e3dc6717"></script>
   <script src="/js/admin-settings-backup-ui.js?v=68eb553d"></script>
   <script src="/js/admin-settings-backup.js?v=6673ac41"></script>
-  <script src="/js/admin-settings.js?v=22ceba7e"></script>
+  <script src="/js/admin-settings-sync.js?v=f8804fdc"></script>
+  <script src="/js/admin-settings.js?v=636689c0"></script>
   <script src="/js/admin-import-export.js?v=443f2c90"></script>
 </body>
 

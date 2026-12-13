@@ -125,34 +125,16 @@ export async function onRequest(context) {
   const sitesQuery = `SELECT id, name, url, logo, desc, catelog_id, catelog_name
                       FROM sites WHERE (is_private = 0 OR ? = 1) ORDER BY sort_order ASC, create_time DESC`;
 
-  // Settings 缓存：优先从 KV 读取，减少数据库查询
-  const settingsCacheKey = 'settings_cache';
-  const fetchSettings = async () => {
-    try {
-      const cached = await env.NAV_AUTH.get(settingsCacheKey, { type: 'json' });
-      if (cached) return { results: cached, fromCache: true };
-    } catch (e) {
-      console.warn('Settings cache read failed:', e);
-    }
-    const result = await env.NAV_DB.prepare(`SELECT key, value FROM settings WHERE key IN (${settingsPlaceholders})`).bind(...settingsKeys).all();
-    // 异步写入缓存，24h TTL；POST settings 时会主动清除（见 api/settings.js），
-    // 较长 TTL 减少 D1 兜底查询次数
-    if (result.results && env.NAV_AUTH) {
-      context.waitUntil(env.NAV_AUTH.put(settingsCacheKey, JSON.stringify(result.results), { expirationTtl: 86400 }));
-    }
-    return result;
-  };
-
+  // 设置随首页 HTML 一起缓存；查询失败交给中间件，避免缓存不完整页面。
   const [categoriesResult, settingsResult, sitesResult, templateHtml] = await Promise.all([
-    env.NAV_DB.prepare(categoryQuery).all().catch(e => ({ results: [], error: e })),
-    fetchSettings().catch(e => ({ results: [], error: e })),
-    env.NAV_DB.prepare(sitesQuery).bind(includePrivate).all().catch(e => ({ results: [], error: e })),
+    env.NAV_DB.prepare(categoryQuery).all(),
+    env.NAV_DB.prepare(`SELECT key, value FROM settings WHERE key IN (${settingsPlaceholders})`).bind(...settingsKeys).all(),
+    env.NAV_DB.prepare(sitesQuery).bind(includePrivate).all(),
     getTemplateHtml(env, request.url)
   ]);
 
   // === 3. 处理分类结果 — 构建分类树 ===
   let categories = categoriesResult.results || [];
-  if (categoriesResult.error) console.error('Failed to fetch categories:', categoriesResult.error);
 
   const categoryMap = new Map();
   const categoryIdMap = new Map();
@@ -184,7 +166,6 @@ export async function onRequest(context) {
 
   // === 5. 处理站点结果 ===
   let allSites = sitesResult.results || [];
-  if (sitesResult.error) return new Response(`Failed to fetch sites: ${sitesResult.error.message}`, { status: 500 });
 
   function resolveCatalogId(catalogValue, options = {}) {
     const value = String(catalogValue || '').trim();
@@ -251,6 +232,7 @@ export async function onRequest(context) {
   const getMobileGridClass = (cols) => {
     if (cols === '1') return 'grid-cols-1';
     if (cols === '3') return 'grid-cols-3';
+    if (cols === '4') return 'grid-cols-4';
     return 'grid-cols-2';
   };
   const getDesktopGridClass = (cols) => {
@@ -418,7 +400,8 @@ export async function onRequest(context) {
   const defaultBgColor = '#fdf8f3';
   let bgLayerHtml = '';
   if (safeWallpaperUrl) {
-    const blurStyle = S.layout_enable_bg_blur ? `filter: blur(${S.layout_bg_blur_intensity}px); transform: scale(1.02);` : '';
+    const bgBlurIntensity = Number(S.layout_bg_blur_intensity) || 0;
+    const blurStyle = bgBlurIntensity > 0 ? `filter: blur(${bgBlurIntensity}px); transform: scale(1.02);` : '';
     bgLayerHtml = `<div id="fixed-background" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -9999; pointer-events: none; overflow: hidden;"><img src="${safeWallpaperUrl}" alt="" fetchpriority="high" style="width: 100%; height: 100%; object-fit: cover; ${blurStyle}" /></div>`;
   } else {
     bgLayerHtml = `<div id="fixed-background" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -9999; pointer-events: none; background-color: ${defaultBgColor};"></div>`;
@@ -444,6 +427,8 @@ export async function onRequest(context) {
   const frostedBlur = normalizeCssPixelValue(S.layout_frosted_glass_intensity, 15);
   const mobileFrostedBlur = normalizeCssPixelValue(S.mobile_layout_frosted_glass_intensity, frostedBlur);
   headInjections += `<style>:root { --card-padding: 1.25rem; --card-radius: ${cardRadius}px; --frosted-glass-blur: ${frostedBlur}px; }@media (max-width: 767px) { :root { --card-radius: ${mobileCardRadius}px; --frosted-glass-blur: ${mobileFrostedBlur}px; } }</style>`;
+  const backgroundCss = (value) => `--card-background-opacity: ${1 - Number(value) / 100}; --card-background-filter: ${Number(value) > 0 && Number(value) < 100 ? 'blur(15px)' : 'none'};`;
+  headInjections += `<style>:root { ${backgroundCss(S.layout_background_transparency)} }@media (max-width: 767px) { :root { ${backgroundCss(S.mobile_layout_background_transparency)} } }</style>`;
 
   // 自定义字体
   const usedFonts = new Set();
@@ -494,8 +479,8 @@ export async function onRequest(context) {
   const desktopCardDescStyle = getStyleStr(S.card_desc_size, S.card_desc_color, S.card_desc_font).replace('style="', '').replace('"', '');
   const mobileCardDescStyle = getStyleStr(S.mobile_card_desc_size, S.mobile_card_desc_color, S.mobile_card_desc_font).replace('style="', '').replace('"', '');
   if (desktopCardTitleStyle || mobileCardTitleStyle) {
-    if (desktopCardTitleStyle) customCardCss += `@media (min-width: 768px) { .site-title { ${desktopCardTitleStyle} } }`;
-    if (mobileCardTitleStyle) customCardCss += `@media (max-width: 767px) { .site-title { ${mobileCardTitleStyle} } }`;
+    if (desktopCardTitleStyle) customCardCss += `@media (min-width: 768px) { .site-title, .site-card.style-3 .site-title { ${desktopCardTitleStyle} } }`;
+    if (mobileCardTitleStyle) customCardCss += `@media (max-width: 767px) { .site-title, .site-card.style-3 .site-title { ${mobileCardTitleStyle} } }`;
   }
   if (desktopCardTitleColor) customCardCss += `@media (min-width: 768px) { body { --desktop-card-title-color: ${desktopCardTitleColor}; } }`;
   if (mobileCardTitleColor) customCardCss += `@media (max-width: 767px) { body { --mobile-card-title-color: ${mobileCardTitleColor}; } }`;
@@ -517,7 +502,6 @@ export async function onRequest(context) {
     gridCols: S.layout_grid_cols,
     cardStyle: S.layout_card_style,
     cardAnimation: S.layout_card_animation,
-    enableFrostedGlass: S.layout_enable_frosted_glass,
     rememberLastCategory: S.home_remember_last_category,
     // 当前 SSR 已渲染的分类（用于前端 Auto-restore 判断是否可跳过重绘）
     ssrCatalogId: catalogExists ? requestedCatalogId : 'all',

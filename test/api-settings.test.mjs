@@ -6,13 +6,12 @@ import vm from 'node:vm';
 
 import { getHomeDirtyKey } from '../functions/_middleware.js';
 import { onRequestGet, onRequestPost } from '../functions/api/settings.js';
+import { parseSettings } from '../functions/lib/settings-parser.js';
 
 function createKv(initialEntries = {}) {
   const store = new Map(Object.entries(initialEntries));
-  const deleteCalls = [];
   return {
     store,
-    deleteCalls,
     async get(key) {
       return store.get(key) ?? null;
     },
@@ -20,7 +19,6 @@ function createKv(initialEntries = {}) {
       store.set(key, value);
     },
     async delete(key) {
-      deleteCalls.push(key);
       store.delete(key);
     },
   };
@@ -169,7 +167,6 @@ test('POST /api/settings accepts the admin settings payload', async () => {
   const db = createDb();
   const kv = createKv({
     session_token: '1',
-    settings_cache: '[cached]',
   });
   const request = new Request('https://example.com/api/settings', {
     method: 'POST',
@@ -200,18 +197,67 @@ test('POST /api/settings accepts the admin settings payload', async () => {
   assert.ok(savedKeys.includes('provider'));
   assert.equal(savedKeys.includes('has_api_key'), false);
   assert.equal(savedKeys.includes('layout_random_wallpaper'), false);
+  assert.equal(savedKeys.includes('layout_enable_bg_blur'), false);
   assert.ok(savedKeys.includes('home_category_flow'));
   assert.equal(settingWrites.find(call => call.params[0] === 'layout_hide_desc').params[1], 'false');
   assert.equal(settingWrites.find(call => call.params[0] === 'home_category_flow').params[1], 'single_line');
   assert.equal(settingWrites.find(call => call.params[0] === 'provider').params[1], 'workers-ai');
-  assert.equal(kv.store.has('settings_cache'), false);
+  assert.equal(kv.store.has(getHomeDirtyKey('public')), true);
+  assert.equal(kv.store.has(getHomeDirtyKey('private')), true);
+});
+
+for (const key of ['layout_background_transparency', 'mobile_layout_background_transparency', 'layout_bg_blur_intensity']) {
+  test(`${key} persists its value without losing zero`, async () => {
+    const defaults = loadAdminSettingsModule();
+    const settings = defaults.createDefaultSettings();
+    assert.equal(settings[key], '0');
+    const db = createDb();
+    const kv = createKv({ session_token: '1' });
+    for (const value of key === 'layout_bg_blur_intensity' ? ['50', '25', '0'] : ['100', '50', '0']) {
+      const response = await onRequestPost({
+        request: new Request('https://example.com/api/settings', {
+          method: 'POST',
+          headers: { Cookie: 'admin_session=token', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ [key]: value }),
+        }),
+        env: { NAV_AUTH: kv, NAV_DB: db },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(db.store.get(key), value);
+      const saved = await onRequestGet({
+        request: new Request('https://example.com/api/settings', { headers: { Cookie: 'admin_session=token' } }),
+        env: { NAV_AUTH: kv, NAV_DB: db },
+      });
+      assert.equal(saved.status, 200);
+      defaults.applyServerSettings((await saved.json()).data, settings);
+      assert.equal(settings[key], value);
+    }
+  });
+}
+
+test('admin and SSR convert legacy backgrounds to the same transparency', () => {
+  const defaults = loadAdminSettingsModule();
+  for (const prefix of ['', 'mobile_']) {
+    for (const [style, frame, frosted] of [['style3', true, false], ['style3', true, true], ['style3', false, true], ['style2', true, true]]) {
+      const legacy = {
+        [`${prefix}layout_card_style`]: style,
+        [`${prefix}layout_show_icon_frame`]: String(frame),
+        [`${prefix}layout_enable_frosted_glass`]: String(frosted),
+      };
+      const key = `${prefix}layout_background_transparency`;
+      const rows = Object.entries(legacy).map(([key, value]) => ({ key, value }));
+      const loaded = defaults.applyServerSettings(legacy, defaults.createDefaultSettings());
+      assert.equal(loaded[key], parseSettings(rows)[key]);
+      defaults.applyServerSettings({ ...legacy, [key]: '0' }, loaded);
+      assert.equal(loaded[key], '0');
+    }
+  }
 });
 
 test('POST /api/settings accepts category flow setting directly', async () => {
   const db = createDb();
   const kv = createKv({
     session_token: '1',
-    settings_cache: '[cached]',
   });
   const request = new Request('https://example.com/api/settings', {
     method: 'POST',
@@ -245,7 +291,6 @@ test('POST /api/settings skips unchanged writes but still invalidates caches', a
   });
   const kv = createKv({
     session_token: '1',
-    settings_cache: '[cached]',
   });
   const request = new Request('https://example.com/api/settings', {
     method: 'POST',
@@ -275,7 +320,6 @@ test('POST /api/settings skips unchanged writes but still invalidates caches', a
   assert.equal(response.status, 200, body.message);
   assert.equal(body.code, 200);
   assert.equal(settingWrites.length, 0);
-  assert.equal(kv.store.has('settings_cache'), false);
   assert.equal(kv.store.has(getHomeDirtyKey('public')), true);
   assert.equal(kv.store.has(getHomeDirtyKey('private')), true);
 });
@@ -371,11 +415,9 @@ test('POST /api/settings preserves leading and trailing spaces in the WebDAV pas
 });
 
 test('POST /api/settings leaves the home cache alone when only WebDAV keys are saved', async () => {
-  // WebDAV 配置不进 SETTINGS_SCHEMA，首页 SSR 的 settings 查询按 getSettingsKeys()
-  // 过滤，所以改它们既不影响 settings_cache 也不影响首页 HTML —— 刷缓存只会让
-  // 访客白等一次重新渲染。点「立即备份」触发的落库走的就是这条路径。
+  // WebDAV 配置不参与首页渲染，单独保存时不应失效首页缓存。
   const db = createDb();
-  const kv = createKv({ session_token: '1', settings_cache: '[cached]' });
+  const kv = createKv({ session_token: '1' });
   const request = new Request('https://example.com/api/settings', {
     method: 'POST',
     headers: { Cookie: 'admin_session=token', 'Content-Type': 'application/json' },
@@ -391,14 +433,13 @@ test('POST /api/settings leaves the home cache alone when only WebDAV keys are s
 
   assert.equal(response.status, 200, body.message);
   assert.equal(db.store.get('webdav_url'), 'https://dav.example.com/');
-  assert.equal(kv.store.get('settings_cache'), '[cached]', 'WebDAV 配置不在 settings_cache 内');
   assert.equal(kv.store.has(getHomeDirtyKey('public')), false);
   assert.equal(kv.store.has(getHomeDirtyKey('private')), false);
 });
 
 test('POST /api/settings still invalidates caches when WebDAV keys ride along with rendered ones', async () => {
   const db = createDb();
-  const kv = createKv({ session_token: '1', settings_cache: '[cached]' });
+  const kv = createKv({ session_token: '1' });
   const request = new Request('https://example.com/api/settings', {
     method: 'POST',
     headers: { Cookie: 'admin_session=token', 'Content-Type': 'application/json' },
@@ -412,7 +453,6 @@ test('POST /api/settings still invalidates caches when WebDAV keys ride along wi
   const body = await response.json();
 
   assert.equal(response.status, 200, body.message);
-  assert.equal(kv.store.has('settings_cache'), false);
   assert.equal(kv.store.has(getHomeDirtyKey('public')), true);
   assert.equal(kv.store.has(getHomeDirtyKey('private')), true);
 });
@@ -612,9 +652,9 @@ test('POST /api/settings clears the API key when it is sent as null', async () =
 });
 
 test('POST /api/settings does not refresh the home cache for AI-only changes', async () => {
-  // AI 配置不进 SETTINGS_SCHEMA，既不影响 settings_cache 也不影响 SSR 输出
+  // AI 配置不参与首页渲染。
   const db = createDb({});
-  const kv = createKv({ session_token: '1', settings_cache: '[]' });
+  const kv = createKv({ session_token: '1' });
   const request = new Request('https://example.com/api/settings', {
     method: 'POST',
     headers: { Cookie: 'admin_session=token', 'Content-Type': 'application/json' },
@@ -624,15 +664,13 @@ test('POST /api/settings does not refresh the home cache for AI-only changes', a
   const response = await onRequestPost({ request, env: { NAV_AUTH: kv, NAV_DB: db } });
 
   assert.equal(response.status, 200);
-  assert.equal(kv.deleteCalls.includes('settings_cache'), false, 'AI 配置不该丢掉设置缓存');
-  assert.equal(kv.store.has('settings_cache'), true, 'AI 配置不该丢掉设置缓存');
   assert.equal(kv.store.has(getHomeDirtyKey('public')), false, 'AI 配置不该标记首页 dirty');
   assert.equal(kv.store.has(getHomeDirtyKey('private')), false, 'AI 配置不该标记首页 dirty');
 });
 
 test('POST /api/settings still refreshes caches when layout settings change', async () => {
   const db = createDb({});
-  const kv = createKv({ session_token: '1', settings_cache: '[]' });
+  const kv = createKv({ session_token: '1' });
   const request = new Request('https://example.com/api/settings', {
     method: 'POST',
     headers: { Cookie: 'admin_session=token', 'Content-Type': 'application/json' },
@@ -642,9 +680,8 @@ test('POST /api/settings still refreshes caches when layout settings change', as
   const response = await onRequestPost({ request, env: { NAV_AUTH: kv, NAV_DB: db } });
 
   assert.equal(response.status, 200);
-  assert.equal(kv.deleteCalls.includes('settings_cache'), true, '布局设置应清掉设置缓存');
-  assert.equal(kv.store.has('settings_cache'), false, '布局设置应清掉设置缓存');
   assert.equal(kv.store.has(getHomeDirtyKey('public')), true, '布局设置应标记首页 dirty');
+  assert.equal(kv.store.has(getHomeDirtyKey('private')), true, '布局设置应标记首页 dirty');
 });
 
 function createFailingDb(errorMessage) {
